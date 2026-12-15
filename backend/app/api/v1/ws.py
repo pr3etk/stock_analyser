@@ -60,7 +60,7 @@ async def stock_live_feed(websocket: WebSocket, ticker: str, token: str = ""):
       - error         { message }
       - heartbeat     { timestamp }
     """
-    if token and not await verify_ws_token(token):
+    if not token or not await verify_ws_token(token):
         await websocket.close(code=4001, reason="Unauthorized")
         return
 
