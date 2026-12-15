@@ -33,7 +33,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 def create_access_token(data: dict) -> str:
     expires = datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {**data, "exp": expires}
+    payload = {**data, "exp": expires, "type": "access"}
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
@@ -66,9 +66,9 @@ async def get_current_user(
             algorithms=[settings.JWT_ALGORITHM],
         )
         user_id = payload.get("sub")
-        if user_id is None:
+        if user_id is None or payload.get("type") != "access":
             raise credentials_exception
-    except JWTError:
+    except (JWTError, TypeError, ValueError):
         raise credentials_exception
 
     result = await db.execute(select(User).where(User.id == int(user_id)))
@@ -83,7 +83,7 @@ async def get_current_user(
 async def verify_ws_token(token: str) -> bool:
     """Lightweight verification for WebSocket connections (no header support in browser WS)."""
     try:
-        jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        return True
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        return payload.get("type") == "access" and payload.get("sub") is not None
     except JWTError:
         return False
