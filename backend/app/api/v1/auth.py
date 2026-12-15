@@ -1,12 +1,14 @@
 """Auth routes: /api/v1/auth"""
 from fastapi import APIRouter, Depends, HTTPException, status
+from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, create_refresh_token, hash_password, verify_password
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, RefreshRequest, TokenResponse
 
 router = APIRouter()
 
@@ -61,7 +63,30 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
         token_type="bearer"
     )
 
-@router.post("/refresh", summary="Refresh access token")
-async def refresh_token():
-    # TODO: implement refresh token flow
-    return {"message": "refresh stub"}
+@router.post("/refresh", summary="Refresh access token", response_model=TokenResponse)
+async def refresh_token(data: RefreshRequest, db: AsyncSession = Depends(get_db)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid refresh token",
+    )
+    try:
+        payload = jwt.decode(
+            data.refresh_token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+        if payload.get("type") != "refresh":
+            raise credentials_exception
+        user_id = int(payload["sub"])
+    except (JWTError, KeyError, TypeError, ValueError):
+        raise credentials_exception
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    if result.scalar_one_or_none() is None:
+        raise credentials_exception
+
+    claims = {"sub": str(user_id)}
+    return TokenResponse(
+        access_token=create_access_token(claims),
+        refresh_token=create_refresh_token(claims),
+    )
