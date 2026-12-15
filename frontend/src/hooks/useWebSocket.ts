@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useLiveDataStore } from '@/store/liveDataStore';
 
-const WS_BASE = (import.meta.env.VITE_WS_URL as string) || 'ws://localhost:8000/ws';
+const WS_BASE = (import.meta.env.VITE_WS_URL as string) || 'ws://localhost:8000/api/v1/ws';
 const BACKOFF_DELAYS = [1000, 2000, 4000, 8000, 16000, 30000];
 
 export function useWebSocket(ticker: string) {
