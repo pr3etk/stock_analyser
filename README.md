@@ -22,7 +22,7 @@ Accounts keep INR and USD separate. The browser calculates positions and realize
 
 Yahoo Finance provides delayed charts, search, news and annual report data. Market cap and ratios are estimates based on year-end shares, equity, net income and dividends. Support and resistance are the lowest low and highest high of up to 20 displayed bars. Indicators need enough history. Charts use [TradingView Lightweight Charts](https://www.tradingview.com/).
 
-NSE and Nasdaq provide events and ownership details where available. Fixed NSE circuit bounds are estimates using the published band and previous close. US pauses and dynamic Indian limits are outside the simulator. Company logos use Financial Modeling Prep with an initial as fallback. Providers may throttle requests or omit company data. Six demo symbols have clearly labeled illustrative fallback prices.
+NSE, Stock Analysis and Nasdaq provide events and ownership details where available. Fixed NSE circuit bounds are estimates using the published band and previous close. US pauses and dynamic Indian limits are outside the simulator. Company logos use Financial Modeling Prep with an initial as fallback. Providers may throttle requests or omit company data. Six demo symbols have clearly labeled illustrative fallback prices.
 
 ## Run it locally
 

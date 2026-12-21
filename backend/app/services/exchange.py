@@ -1,6 +1,9 @@
 """Bounded, per-process cache for public data only."""
 
 import asyncio
+import re
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree
 from datetime import datetime, timedelta, timezone
 from time import monotonic
 from urllib.parse import quote
@@ -43,6 +46,16 @@ async def fetch(url: str):
                 b"\x89PNG\r\n\x1a\n"
             ):
                 raise ValueError("No logo")
+            return res.content
+        if url.startswith("https://stockanalysis.com/"):
+            # Retain just the three labels rather than caching whole company pages.
+            return dict(
+                re.findall(
+                    r'id:"(earningsdate|sharesInstitutions|sharesInsiders)",title:"[^"]+",value:"([^"]+)"',
+                    res.text,
+                )
+            )
+        if url.startswith("https://feeds.finance.yahoo.com/"):
             return res.content
         if url.endswith(".csv"):
             return res.text
@@ -192,6 +205,27 @@ async def search(term: str):
 
 async def headlines(term: str) -> list[Article]:
     data = await search(term)
+    if not data.get("news") and re.fullmatch(
+        r"[A-Z][A-Z0-9&-]{0,19}(?:\.NS|\.BO)?", term
+    ):
+        region = "IN" if term.endswith((".NS", ".BO")) else "US"
+        url = f"https://feeds.finance.yahoo.com/rss/2.0/headline?s={quote(term)}&region={region}&lang=en-{region}"
+        try:
+            root = ElementTree.fromstring(await cached(url, 600))
+        except (ElementTree.ParseError, httpx.HTTPError):
+            return []
+        return [
+            Article(
+                title=node.findtext("title"),
+                publisher="Yahoo Finance feed",
+                url=node.findtext("link"),
+                time=int(parsedate_to_datetime(node.findtext("pubDate")).timestamp()),
+            )
+            for node in root.findall("./channel/item")[:10]
+            if node.findtext("link", "").startswith("https://")
+            and node.findtext("pubDate")
+            and node.findtext("title")
+        ]
     return [
         Article(
             title=n["title"],
@@ -220,6 +254,25 @@ class Event(BaseModel):
     purpose: str
 
 
+async def statistics(symbol: str) -> dict[str, str]:
+    return await cached(
+        f"https://stockanalysis.com/stocks/{quote(symbol.lower())}/statistics/", 21600
+    )
+
+
+async def earnings_event(symbol: str) -> Event | None:
+    try:
+        fields = await statistics(symbol)
+        day = datetime.strptime(fields["earningsdate"], "%b %d, %Y").date()
+        return Event(
+            symbol=symbol,
+            date=day.isoformat(),
+            purpose="Estimated earnings · Stock Analysis",
+        )
+    except (KeyError, ValueError, httpx.HTTPError):
+        return None
+
+
 async def calendar(region: str) -> list[Event]:
     today = datetime.now(timezone.utc).date()
     if region == "IN":
@@ -238,6 +291,10 @@ async def calendar(region: str) -> list[Event]:
         return sorted(
             [e for e in events if e.date >= today.isoformat()], key=lambda e: e.date
         )[:24]
+    estimates = await asyncio.gather(*(earnings_event(s) for s in UNIVERSE["US"]))
+    upcoming = [e for e in estimates if e and e.date >= today.isoformat()]
+    if upcoming:
+        return sorted(upcoming, key=lambda e: e.date)
     for i in range(1, 6):
         day = today + timedelta(days=i)
         if day.weekday() >= 5:
@@ -402,6 +459,16 @@ async def ownership(symbol: str) -> Ownership | None:
                 "Employee trusts": float(item.get("employeeTrusts") or 0),
             },
         )
+    try:
+        fields = await statistics(symbol)
+        inst = float(fields["sharesInstitutions"].strip("%"))
+        insider = float(fields["sharesInsiders"].strip("%"))
+        groups = {"Institutions": inst, "Insiders": insider}
+        if inst + insider <= 100:
+            groups["Other"] = round(100 - inst - insider, 2)
+        return Ownership(source="Stock Analysis", date="", groups=groups)
+    except (KeyError, ValueError, httpx.HTTPError):
+        pass
     raw = await cached(
         f"https://api.nasdaq.com/api/company/{symbol}/institutional-holdings?limit=5",
         21600,

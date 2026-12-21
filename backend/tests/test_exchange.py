@@ -145,3 +145,32 @@ def test_legacy_and_invalid_portfolios():
     assert Tracker(watch=["MSFT"]).revision == 0
     with pytest.raises(ValueError):
         Tracker(paper=dict(cash=dict(USD=-1, INR=0), orders=[], holdings={}))
+
+
+@pytest.mark.asyncio
+async def test_us_stock_statistics(monkeypatch):
+    async def stats(symbol):
+        return {
+            "earningsdate": "Dec 02, 2030",
+            "sharesInstitutions": "70%",
+            "sharesInsiders": "3.5%",
+        }
+
+    monkeypatch.setattr(market, "statistics", stats)
+    assert (await market.earnings_event("AAPL")).date == "2030-12-02"
+    assert (await market.ownership("AAPL")).groups == {
+        "Institutions": 70,
+        "Insiders": 3.5,
+        "Other": 26.5,
+    }
+
+
+@pytest.mark.asyncio
+async def test_company_rss(monkeypatch):
+    async def sample(url, ttl):
+        if "search?" in url:
+            return {"news": []}
+        return b"<rss><channel><item><title>Results</title><link>https://example.org</link><pubDate>Mon, 14 Dec 2026 14:00:00 +0000</pubDate></item></channel></rss>"
+
+    monkeypatch.setattr(market, "cached", sample)
+    assert (await market.headlines("TCS.NS"))[0].title == "Results"

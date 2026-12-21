@@ -66,7 +66,7 @@ function Calendar({ region, choose }: { region: string; choose: PickStock }) {
     <section className="box">
       <h2>Upcoming events</h2>
       <small>
-        {region === "IN" ? "NSE board meetings" : "Nasdaq · Next earnings date"}
+        {region === "IN" ? "NSE board meetings" : "US earnings calendar"}
       </small>
       <div className="events">
         {events.data?.length ? (
