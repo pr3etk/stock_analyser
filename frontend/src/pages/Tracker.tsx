@@ -1,149 +1,328 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AreaChart, Area, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiClient } from '@/api/client';
-import { useAuthStore } from '@/store/authStore';
+import { lazy, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ChartNoAxesCombined,
+  Search,
+  LogOut,
+  ChartCandlestick,
+  WalletCards,
+  ListFilter,
+  LayoutDashboard,
+  Bookmark,
+} from "lucide-react";
+import { apiClient } from "@/api/client";
+import { useAuthStore } from "@/store/authStore";
+import { useMarket } from "@/hooks/useMarket";
+import { wallet, visit, currency } from "@/market";
+import { Overview } from "@/exchange/Overview";
+import { Wallet } from "@/exchange/Paper";
+import type { TrackerData } from "@/exchange/Stock";
+import { Logo, Tabs, Empty, type Company } from "@/exchange/common";
+import "../exchange/style.css";
 
-type Position = { shares: number; cost: number };
-type TrackerData = { watch: string[]; positions: Record<string, Position> };
-type Point = { date: string; price: number };
-
-const examples: Record<string, [string, number]> = {
-  AAPL: ['Apple', 192], MSFT: ['Microsoft', 408], NVDA: ['Nvidia', 125],
-  'RELIANCE.NS': ['Reliance Industries', 1340], 'TCS.NS': ['Tata Consultancy Services', 3310],
-  'INFY.BO': ['Infosys', 1520],
-};
+const Stock = lazy(() => import("@/exchange/Stock"));
 const initial: TrackerData = {
-  watch: ['AAPL', 'RELIANCE.NS', 'MSFT', 'INFY.BO'],
-  positions: { AAPL: { shares: 3, cost: 180 }, 'RELIANCE.NS': { shares: 5, cost: 1400 } },
+  revision: 0,
+  watch: ["AAPL", "RELIANCE.NS", "MSFT", "INFY.BO"],
+  positions: {
+    AAPL: { shares: 3, cost: 180 },
+    "RELIANCE.NS": { shares: 5, cost: 1400 },
+  },
+  paper: null,
 };
-const input = 'rounded-lg px-3 py-2 min-w-0 w-full';
-const button = 'rounded-lg bg-indigo-600 px-4 py-2 font-medium hover:bg-indigo-500 disabled:opacity-50';
-
-function sample(symbol: string): Point[] {
-  const base = examples[symbol]?.[1];
-  if (!base) return [];
-  return [0.94, 0.96, 0.95, 0.98, 0.97, 1, 0.99, 1.02, 0.99, 0.98, 1.01, 1]
-    .map((factor, i) => ({ date: 'Day ' + (i + 1), price: base * factor }));
-}
-
+const menu = [
+  ["Markets", LayoutDashboard],
+  ["Stock", ChartCandlestick],
+  ["Screener", ListFilter],
+  ["Watchlist", Bookmark],
+  ["Portfolio", WalletCards],
+] as const;
 export default function Tracker({ demo }: { demo: boolean }) {
-  const [symbol, select] = useState('AAPL');
-  const [term, setTerm] = useState('');
-  const [message, setMessage] = useState('');
-  const logout = useAuthStore(s => s.logout);
+  const [page, show] = useState("Markets"),
+    [symbol, select] = useState("AAPL"),
+    [region, setRegion] = useState("India");
+  const [query, search] = useState(""),
+    [term, set] = useState(""),
+    [recent, remember] = useState<string[]>([]);
+  const logout = useAuthStore((s) => s.logout);
   const client = useQueryClient();
-  const key = ['tracker', demo];
+  const key = ["tracker", demo];
   const tracker = useQuery({
     queryKey: key,
-    queryFn: async (): Promise<TrackerData> => demo ? initial : (await apiClient.get('/tracker')).data,
+    queryFn: async (): Promise<TrackerData> =>
+      demo ? initial : (await apiClient.get("/tracker")).data,
     staleTime: Infinity,
   });
-  const save = useMutation({
-    mutationFn: async (next: TrackerData) => {
-      if (!demo) await apiClient.put('/tracker', next);
-      return next;
+  const mutation = useMutation({
+    mutationFn: async (change: Partial<TrackerData>) => {
+      const next = { ...tracker.data!, ...change };
+      return demo
+        ? next
+        : (await apiClient.put<TrackerData>("/tracker", next)).data;
     },
-    onSuccess: next => client.setQueryData(key, next),
+    onSuccess: (data) => {
+      client.setQueryData(key, data);
+    },
   });
-  const prices = useQuery({
-    queryKey: ['prices', symbol],
-    queryFn: async () => (await apiClient.get<Point[]>('/prices/' + encodeURIComponent(symbol), { timeout: 10000 })).data,
-  });
-  const points = prices.data ?? (demo ? sample(symbol) : []);
-  const last = points.at(-1);
-  const indian = symbol.endsWith('.NS') || symbol.endsWith('.BO');
-  const money = (value: number) => value.toLocaleString(indian ? 'en-IN' : 'en-US',
-    { style: 'currency', currency: indian ? 'INR' : 'USD' });
-  const position = tracker.data?.positions[symbol];
-  const gain = position && last ? (last.price - position.cost) * position.shares : undefined;
-  const watch = tracker.data?.watch ?? [];
-  const watched = watch.includes(symbol);
-  const matches = Object.entries(examples).filter(([ticker, [name]]) =>
-    (ticker + ' ' + name).toUpperCase().includes(term.trim().toUpperCase()));
-  function choose(ticker: string) {
-    select(ticker);
-    setTerm('');
-    setMessage('');
+  const save = async (change: Partial<TrackerData>) => {
+    await mutation.mutateAsync(change);
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => set(query.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const result = useMarket<Company[]>(
+    "search?term=" + encodeURIComponent(term),
+    !!term,
+  );
+  function choose(s: string) {
+    if (!s) return;
+    remember((prev) => visit(prev, s));
+    select(s);
+    show("Stock");
+    search("");
+    set("");
+    window.scrollTo(0, 0);
   }
-
-  return <main className="mx-auto max-w-6xl px-5 pb-12">
-    <header className="flex items-center justify-between border-b border-white/10 py-6">
-      <h1 className="font-display text-2xl font-bold">Stock<span className="text-indigo-400">IQ</span></h1>
-      <button onClick={() => { client.clear(); logout(); }}>Sign out</button>
-    </header>
-    {demo && <p className="mt-5 text-indigo-200">Demo · Changes reset on reload or sign out.</p>}
-    <form className="mt-6 flex gap-2" onSubmit={e => {
-      e.preventDefault();
-      const ticker = term.trim().toUpperCase();
-      if (/^[A-Z][A-Z0-9&-]{0,19}(\.(NS|BO))?$/.test(ticker)) choose(ticker);
-      else if (matches.length === 1) choose(matches[0][0]);
-      else setMessage('Enter a ticker such as AAPL, TCS.NS or INFY.BO.');
-    }}>
-      <input className={input} aria-label="Ticker" required placeholder="Search a US ticker or use .NS for NSE and .BO for BSE"
-        value={term} onChange={e => setTerm(e.target.value)} />
-      <button className={button}>Search</button>
-    </form>
-    {message && <p role="alert">{message}</p>}
-    <div className="flex flex-wrap gap-3 py-4 text-xs text-indigo-200">
-      {matches.map(([ticker, [name]]) => <button key={ticker} title={name} onClick={() => choose(ticker)}>{ticker}</button>)}
+  const data = tracker.data,
+    account = data?.paper ?? wallet();
+  const rows = (list: string[]) => (
+    <div className="choices">
+      {list.map((t) => (
+        <button key={t} className="stock" onClick={() => choose(t)}>
+          <Logo symbol={t} />
+          {t}
+        </button>
+      ))}
     </div>
-    <div className="grid gap-5 md:grid-cols-[1fr_16rem]">
-      <section className="card min-w-0 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">{symbol} <span className="text-sm text-slate-400">{examples[symbol]?.[0]}</span></h2>
-          {tracker.data && <button className="text-indigo-300" disabled={save.isPending}
-            onClick={() => save.mutate({ positions: tracker.data!.positions,
-              watch: watched ? watch.filter(t => t !== symbol) : [...watch, symbol] })}>
-            {watched ? 'Remove from watchlist' : '+ Watch'}</button>}
+  );
+  return (
+    <div className="iq">
+      <header>
+        <div className="shell between">
+          <button className="brand" onClick={() => show("Markets")}>
+            <ChartNoAxesCombined size={26} />
+            StockIQ
+          </button>
+          <form
+            className="finder"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const value = query.trim().toUpperCase();
+              if (!value) return;
+              const matches =
+                (term === query.trim() && result.data) ||
+                (await client
+                  .fetchQuery({
+                    queryKey: [
+                      "market",
+                      "search?term=" + encodeURIComponent(query.trim()),
+                    ],
+                    queryFn: async () =>
+                      (
+                        await apiClient.get<Company[]>("/market/search", {
+                          params: { term: query.trim() },
+                        })
+                      ).data,
+                  })
+                  .catch(() => []));
+              const exact = matches?.find((x) => x.symbol === value);
+              if (exact || matches?.length)
+                choose(exact?.symbol ?? matches![0].symbol);
+              else if (/^[A-Z][A-Z0-9&-]{0,19}(\.(NS|BO))?$/.test(value))
+                choose(value);
+            }}
+          >
+            <Search size={17} />
+            <input
+              aria-label="Find stocks"
+              placeholder="Search companies or tickers"
+              value={query}
+              maxLength={60}
+              onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") search("");
+              }}
+            />
+            {query.trim() && (
+              <div className="matches box">
+                {term !== query.trim() || result.isFetching ? (
+                  <small>Searching…</small>
+                ) : result.data?.length ? (
+                  result.data.map((r) => (
+                    <button
+                      type="button"
+                      key={r.symbol}
+                      className="stock"
+                      onClick={() => choose(r.symbol)}
+                    >
+                      <Logo symbol={r.symbol} />
+                      <span>
+                        {r.name}
+                        <small>
+                          {r.exchange} · {r.symbol}
+                        </small>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <small>
+                    No matching companies. Press Enter to try an exact ticker.
+                  </small>
+                )}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => search("")}
+                >
+                  Close
+                </button>
+              </div>
+            )}
+          </form>
+          <button
+            aria-label="Sign out"
+            className="sign"
+            onClick={() => {
+              client.clear();
+              logout();
+            }}
+          >
+            <LogOut size={16} />
+            <span>Sign out</span>
+          </button>
         </div>
-        {last ? <>
-          <p className="mt-5 text-3xl font-bold">{money(last.price)}</p>
-          <p className="mb-4 text-sm text-slate-300">{prices.data ? (points.length === 1 ? 'One price available · ' : '1 month · Daily prices through ') + last.date :
-            'Illustrative sample prices · ' + (prices.isFetching ? 'Checking market data…' : 'Market data unavailable')}</p>
-          {points.length > 1 && <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={points}>
-              <XAxis dataKey="date" minTickGap={28} tick={{fontSize: 11}} />
-              <YAxis hide domain={['dataMin', 'dataMax']} />
-              <Tooltip formatter={value => money(Number(value))} contentStyle={{background: '#13131f'}} />
-              <Area dataKey="price" stroke="#818cf8" strokeWidth={3} fill="#6366f1" isAnimationActive={false} />
-            </AreaChart>
-          </ResponsiveContainer>}
-        </> : <p className="py-12">{prices.isPending ? 'Loading prices…' : 'No prices available. Check the ticker or try again later.'}</p>}
-        {tracker.data && <form key={symbol + String(!!position)} className="mt-5 space-y-3 border-t border-white/10 pt-5" onSubmit={e => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          const entry = { shares: Number(form.get('shares')), cost: Number(form.get('cost')) };
-          save.mutate({ watch, positions: { ...tracker.data!.positions, [symbol]: entry } });
-        }}>
-          <h3 className="font-semibold">Your holding</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <label>Shares<input className={input} required name="shares" type="number" min="1" max="10000000" defaultValue={position?.shares} /></label>
-            <label>Average cost ({indian ? '₹' : '$'})<input className={input} required name="cost" type="number" step="0.01" min="0.01" max="100000000" defaultValue={position?.cost} /></label>
+      </header>
+      <main className="shell stack">
+        <nav>
+          {menu.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-current={page === name ? "page" : undefined}
+              onClick={() => {
+                if (name === "Stock") choose(symbol);
+                else show(name);
+                search("");
+              }}
+            >
+              <Icon size={17} />
+              {name}
+            </button>
+          ))}
+        </nav>
+        <div className="between wrap">
+          <div>
+            <h1>
+              {page === "Stock"
+                ? symbol
+                : page === "Portfolio"
+                  ? "Paper portfolio"
+                  : page}
+            </h1>
+            <small>
+              {demo
+                ? "Demo · Edits reset on reload or sign out"
+                : "Paper trading · Virtual funds only"}{" "}
+              · Delayed market data
+            </small>
           </div>
-          <button className={button} disabled={save.isPending}>Save holding</button>
-          {position && <button className="pl-4" type="button" disabled={save.isPending} onClick={() => {
-            const positions = { ...tracker.data!.positions };
-            delete positions[symbol];
-            save.mutate({ watch, positions });
-          }}>Remove</button>}
-          {gain !== undefined && <p className={gain >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-            {prices.data ? 'Unrealized' : 'Sample'} gain/loss {money(gain)}</p>}
-        </form>}
-        {save.isError && <p role="alert">Could not save changes. Check your entries and try again.</p>}
-      </section>
-      <aside className="card space-y-6 self-start p-5">
-        {tracker.isError && <p>Unable to load saved data. Please reload.</p>}
-        {tracker.data && [watch, Object.keys(tracker.data.positions)].map((list, i) =>
-          <section key={i}>
-            <h2 className="mb-2 font-semibold">{i ? 'Portfolio' : 'Watchlist'}</h2>
-            {!list.length && <p className="text-slate-400">{i ? 'Save a holding to start.' : 'Select a stock and tap + Watch.'}</p>}
-            {list.map(t => <button key={t} onClick={() => choose(t)}
-              className={'block w-full border-t border-white/10 py-3 text-left ' + (t === symbol ? 'text-indigo-300' : '')}>
-              {t} {i === 1 && <span className="float-right text-slate-400">× {tracker.data.positions[t].shares}</span>}
-            </button>)}
-          </section>)}
-      </aside>
+          {["Markets", "Screener"].includes(page) && (
+            <Tabs items={["India", "US"]} value={region} set={setRegion} />
+          )}
+          {page !== "Portfolio" && (
+            <button className="balances" onClick={() => show("Portfolio")}>
+              ₹{(account.cash.INR / 100).toLocaleString("en-IN")} $
+              {(account.cash.USD / 100).toLocaleString("en-US")} <b>+ Funds</b>
+            </button>
+          )}
+        </div>
+        {mutation.isError && (
+          <p role="alert" className="fall">
+            Save failed. Reload to check for changes from another tab.
+          </p>
+        )}
+        {recent.length > 0 && (
+          <div className="recent">
+            <small>Recently viewed</small>
+            {recent.map((s) => (
+              <button key={s} onClick={() => choose(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {["Markets", "Screener"].includes(page) && (
+          <Overview
+            key={page + region}
+            region={region === "India" ? "IN" : "US"}
+            choose={choose}
+            screener={page === "Screener"}
+          />
+        )}
+        {!data ? (
+          <Empty
+            pending={tracker.isPending}
+            label="Unable to load your account. Reload to retry."
+          />
+        ) : (
+          <>
+            {page === "Stock" && (
+              <Stock
+                key={symbol}
+                {...{ symbol, account, choose, save, demo }}
+                tracker={data}
+                busy={mutation.isPending}
+              />
+            )}
+            {page === "Watchlist" && (
+              <section className="box">
+                <h2>Saved stocks</h2>
+                {data.watch.length ? (
+                  rows(data.watch)
+                ) : (
+                  <p>Choose a stock and select + Watch.</p>
+                )}
+              </section>
+            )}
+            {page === "Portfolio" && (
+              <>
+                <Wallet
+                  choose={choose}
+                  account={account}
+                  busy={mutation.isPending}
+                  save={(paper) => save({ paper })}
+                />
+                <section className="box">
+                  <h2>Manual holdings</h2>
+                  <small>
+                    Tracked separately. Open a stock to edit its holding.
+                  </small>
+                  {Object.entries(data.positions).map(([s, p]) => (
+                    <button
+                      className="between peer"
+                      key={s}
+                      onClick={() => choose(s)}
+                    >
+                      <b>{s}</b>
+                      {p.shares} shares · {currency(s)} {p.cost}
+                    </button>
+                  ))}
+                </section>
+              </>
+            )}
+          </>
+        )}
+        {page === "Markets" && data && (
+          <section className="box">
+            <h2>Watchlist</h2>
+            {rows(data.watch)}
+          </section>
+        )}
+        <footer>
+          StockIQ / Yahoo Finance prices may be delayed. All trading and order
+          depth are simulated.
+        </footer>
+      </main>
     </div>
-  </main>;
+  );
 }

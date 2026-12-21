@@ -8,21 +8,25 @@ I wanted a simple way to follow shares in India and the US without switching bet
 
 On the login screen, choose **Open demo** or sign in with `demo@example.com` and `StockIQDemo!`. The demo starts with two example holdings. Your edits stay in your tab and reset when you refresh or sign out.
 
-1. Select `AAPL` to see Apple in US dollars. Try `RELIANCE.NS` for the NSE or `INFY.BO` for the BSE. Both Indian listings use rupees.
-2. Add a ticker to your watchlist so you can return to it quickly.
-3. Enter the number of shares and your average purchase price. StockIQ calculates the gain or loss for that holding.
+1. Switch between India and the US in **Markets**. Each dashboard follows 12 selected companies. The heatmap, rankings and screener cover this sample. Trending ranks the largest daily moves in either direction. Sector changes are equal-weight averages.
+2. Search for a company or ticker. Try `AAPL`, `RELIANCE.NS` or `INFY.BO`. Compare candles, volume and technical indicators, then open the financial statements or compare a peer.
+3. Open **Portfolio** to add virtual dollars or rupees. You can also fund the matching currency on a stock page. Choose Buy, enter a whole number of shares and confirm the order. Try selling part of the position and check your history.
 
-For example, buying five shares at ₹1,400 and seeing the price drop to ₹1,340 means a loss of ₹300. StockIQ keeps each holding in its original currency, so it never adds dollars to rupees.
+## How paper trading works
+
+The simulator generates up to five levels on each side of a delayed price and updates quantities every two seconds. This is simulated liquidity. There is no exchange order feed, broker connection or transfer of real money. Orders walk the available depth, use a rounded average fill price and require enough cash or shares. Orders beyond displayed depth are rejected. There are no partial fills, fees or short positions.
+
+Accounts keep INR and USD separate. The browser calculates positions and realized gains in minor currency units. Registered users save a personal simulation snapshot, including the latest 200 entries, in PostgreSQL. Version checks prevent stale tabs from overwriting newer changes. There is no authoritative brokerage ledger. Manual holdings remain independent of paper transactions.
 
 ## Where the data comes from
 
-The React and TypeScript frontend asks a FastAPI server for one month of daily prices from Yahoo Finance. Prices may be delayed. If the provider is unavailable, the demo labels illustrative prices for the six example stocks. Regular accounts show an unavailable message instead.
+Yahoo Finance provides delayed charts, search, news and annual report data. Market cap and ratios are estimates based on year-end shares, equity, net income and dividends. Support and resistance are the lowest low and highest high of up to 20 displayed bars. Indicators need enough history. Charts use [TradingView Lightweight Charts](https://www.tradingview.com/).
 
-Registered users sign in with an email and password. The API checks a signed access token before reading or saving that user's watchlist and holdings in PostgreSQL. The demo runs separately in the browser.
+NSE and Nasdaq provide events and ownership details where available. Fixed NSE circuit bounds are estimates using the published band and previous close. US pauses and dynamic Indian limits are outside the simulator. Company logos use Financial Modeling Prep with an initial as fallback. Providers may throttle requests or omit company data. Six demo symbols have clearly labeled illustrative fallback prices.
 
 ## Run it locally
 
-You'll need Python 3.12, Node.js 22.12 or newer, and Docker Compose. From the repository root on macOS or Linux, start PostgreSQL and the API.
+You'll need Python 3.12, Node.js 24, and Docker Compose. From the repository root on macOS or Linux, start PostgreSQL and the API.
 
 ```sh
 docker compose up -d --wait db
@@ -44,7 +48,7 @@ npm run dev
 
 Open [StockIQ locally](http://localhost:5173) or browse the [local API documentation](http://localhost:8000/api/docs).
 
-Run `python -m pytest -q` in the activated backend environment and `npm run build` in `frontend` to check the API and frontend.
+Run `python -m pytest -q` in the activated backend environment and `node --test tests/market.test.mjs` followed by `npm run build` in `frontend` to check the API and frontend.
 
 ## Hosting
 
