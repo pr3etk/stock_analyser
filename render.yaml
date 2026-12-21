@@ -5,6 +5,7 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     plan: free
+    autoDeployTrigger: off
     healthCheckPath: /api/openapi.json
     envVars:
       - key: REQUIREMENTS

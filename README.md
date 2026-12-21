@@ -50,6 +50,8 @@ Run `python -m pytest -q` in the activated backend environment and `npm run buil
 
 The frontend and API run as separate projects on Vercel Hobby. The database runs on Neon Free. The first request after a quiet period may take a few seconds while the database wakes up.
 
+Pushes to `main` deploy two Vercel projects. `stock-iq` builds the frontend and `stock-iq-api` serves the API. Render is optional and its blueprint uses manual deployments to avoid duplicate builds.
+
 For your own deployment, use `backend` as the FastAPI project root and `frontend` as the Vite project root. Set these values in the respective project settings.
 
 | Project | Variable | Purpose |
