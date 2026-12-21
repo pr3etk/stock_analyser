@@ -14,6 +14,8 @@ from app.core.config import settings
 def _clean_db_url(url: str) -> Tuple[str, dict]:
     """Return (cleaned_url, connect_args) suitable for asyncpg."""
     parsed = urlparse(url)
+    if parsed.scheme in ("postgresql", "postgres"):
+        parsed = parsed._replace(scheme="postgresql+asyncpg")
     params = parse_qs(parsed.query, keep_blank_values=True)
     needs_ssl = "sslmode" in params  # Neon always needs SSL
     # Remove params asyncpg doesn't understand
@@ -39,6 +41,7 @@ else:
 engine = create_async_engine(
     _db_url,
     echo=settings.DEBUG,
+    pool_pre_ping=True,
     future=True,
     connect_args=_connect_args,
     **_pool_kwargs,

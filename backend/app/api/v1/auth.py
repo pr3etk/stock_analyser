@@ -12,6 +12,8 @@ router = APIRouter()
 
 @router.post("/register", summary="Register a new user")
 async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    if data.email.lower() == "demo@example.com":
+        raise HTTPException(400, "This address is reserved for the demo")
     result = await db.execute(
         select(User).where((User.email == data.email) | (User.username == data.username))
     )
@@ -60,8 +62,3 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
         refresh_token=refresh_token,
         token_type="bearer"
     )
-
-@router.post("/refresh", summary="Refresh access token")
-async def refresh_token():
-    # TODO: implement refresh token flow
-    return {"message": "refresh stub"}

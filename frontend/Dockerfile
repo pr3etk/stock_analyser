@@ -5,7 +5,7 @@ WORKDIR /app
 
 # Install dependencies (uses package-lock.json for reproducibility)
 COPY package*.json ./
-RUN npm ci
+RUN --mount=type=secret,id=ca_bundle if [ -f /run/secrets/ca_bundle ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca_bundle; fi; npm ci
 
 # Copy source and build
 COPY . .

@@ -9,7 +9,6 @@ from fastapi.middleware.gzip import GZipMiddleware
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import init_db
-from app.core.cache import init_cache
 from app.core.exceptions import (
     StockNotFoundError,
     ExternalAPIError,
@@ -35,16 +34,15 @@ def _get_cors_origins() -> List[str]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup: initialize database pool and Redis. Shutdown: close gracefully."""
+    """Startup: initialize database tables. Shutdown: close gracefully."""
     await init_db()
-    await init_cache()
     yield
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Stock Analyzer API",
-        description="Equities analysis platform with live WebSocket feeds",
+        title="StockIQ API",
+        description="Indian and US stock tracker",
         version="1.0.0",
         docs_url="/api/docs",
         redoc_url="/api/redoc",

@@ -28,6 +28,9 @@ const toErrorMessage = (err: unknown, fallback: string): string => {
   return fallback;
 };
 
+const demoEmail = 'demo@example.com';
+const demoPassword = 'StockIQDemo!';
+
 export function Login() {
   const { setTokens } = useAuthStore();
   const navigate = useNavigate();
@@ -45,23 +48,20 @@ export function Login() {
     const password = form.get('password') as string;
 
     try {
-      if (isLogin) {
-        const data = await login(email, password);
-        setTokens(data.access_token, data.refresh_token);
-        navigate('/');
+      if (isLogin && email.toLowerCase() === demoEmail && password === demoPassword) {
+        setTokens('demo', '');
       } else {
-        const username = form.get('username') as string;
-        await register(email, username, password);
+        if (!isLogin) await register(email, form.get('username') as string, password);
         const data = await login(email, password);
         setTokens(data.access_token, data.refresh_token);
-        navigate('/');
       }
+      navigate('/');
     } catch (error) {
       setError(
         toErrorMessage(
           error,
           isLogin
-            ? 'Invalid credentials. Please try again.'
+            ? 'Could not sign in. Check the API connection and try again.'
             : 'Registration failed. Email may already be in use.'
         )
       );
@@ -184,6 +184,15 @@ export function Login() {
             )}
           </button>
         </form>
+
+        {isLogin && (
+          <div className="mt-5 rounded-xl bg-indigo-500/10 p-4 text-sm">
+            <p className="font-semibold">Try StockIQ without signing up</p>
+            <p className="my-2 break-words text-indigo-200">{demoEmail} · {demoPassword}</p>
+            <button type="button" className="underline underline-offset-4"
+              onClick={() => setTokens('demo', '')}>Open demo →</button>
+          </div>
+        )}
 
         {/* Toggle */}
         <div className="mt-6 text-center">

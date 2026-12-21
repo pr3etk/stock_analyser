@@ -1,3 +1,4 @@
+from pydantic import AliasChoices, Field
 import json
 from typing import List, Union
 
@@ -14,12 +15,18 @@ class Settings(BaseSettings):
     # --- App ---
     APP_ENV: str = "development"
     DEBUG: bool = False
-    SECRET_KEY: str = "dev-secret-key-change-in-production-min-32-chars!!"
+    SECRET_KEY: str = Field(
+        default="dev-secret-key-change-in-production-min-32-chars!!", validation_alias=AliasChoices("STOCKIQ_SIGNING_KEY", "SECRET_KEY")
+    )
 
-    CORS_ORIGINS: Union[List[str], str] = ["http://localhost:5173"]
+    CORS_ORIGINS: Union[List[str], str] = Field(
+        default=["http://localhost:5173"], validation_alias=AliasChoices("STOCKIQ_ORIGINS", "CORS_ORIGINS")
+    )
 
     # --- Database ---
-    DATABASE_URL: str = "postgresql+asyncpg://stockuser:password@localhost:5432/stockdb"
+    DATABASE_URL: str = Field(
+        default="postgresql+asyncpg://stockuser:password@localhost:5432/stockdb", validation_alias=AliasChoices("STOCKIQ_DATABASE_URL", "DATABASE_URL")
+    )
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 20
 

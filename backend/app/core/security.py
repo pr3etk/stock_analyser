@@ -66,7 +66,7 @@ async def get_current_user(
             algorithms=[settings.JWT_ALGORITHM],
         )
         user_id = payload.get("sub")
-        if user_id is None:
+        if payload.get("type") == "refresh" or not str(user_id).isdigit():
             raise credentials_exception
     except JWTError:
         raise credentials_exception
