@@ -1,8 +1,12 @@
 # StockIQ
 
-[Open StockIQ](https://stock-iq-gamma.vercel.app/) · [Try the demo](https://stock-iq-gamma.vercel.app/login) · [API documentation](https://stock-iq-api.vercel.app/api/docs)
+[Try the live demo](https://stock-iq-gamma.vercel.app/login) · [API documentation](https://stock-iq-api.vercel.app/api/docs)
 
-I wanted a simple way to follow shares in India and the US without switching between two apps. StockIQ lets you look up a stock, check its price history and keep a short watchlist.
+StockIQ is a stock research and paper trading app for Indian and US markets. Explore market indices, compare companies, and practice buying and selling shares with virtual INR and USD balances.
+
+- **Markets** shows index trends, top movers, active stocks, sector changes, a heatmap, news, upcoming events, and a screener for the tracked stocks.
+- **Research** includes company search, candlestick, line and area charts, volume, RSI, MACD, SMA and EMA, annual financial statements, ownership information, and peer comparisons where data is available.
+- **Watchlist and portfolio** let you save stocks, track manual holdings, and review simulated orders and realized gains or losses.
 
 ## Try it
 
@@ -26,7 +30,18 @@ NSE, Stock Analysis and Nasdaq provide events and ownership details where availa
 
 ## Run it locally
 
-You'll need Python 3.12, Node.js 24, and Docker Compose. From the repository root on macOS or Linux, start PostgreSQL and the API.
+Install Python 3.12, Node.js 24, and Docker with Compose. On Windows, start Docker Desktop. Run the following commands in PowerShell from the repository root.
+
+```powershell
+docker compose up -d --wait db
+Set-Location backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+$env:SECRET_KEY = (& .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))").Trim()
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+On macOS or Linux, run these commands from the repository root.
 
 ```sh
 docker compose up -d --wait db
@@ -43,12 +58,14 @@ The API creates its tables on startup. In a second terminal, start the frontend 
 ```sh
 cd frontend
 npm ci
-npm run dev
+npm run dev -- --strictPort
 ```
 
-Open [StockIQ locally](http://localhost:5173) or browse the [local API documentation](http://localhost:8000/api/docs).
+Keep both terminals open and visit [the local login page](http://localhost:5173/login). The Vite server forwards API requests to FastAPI. You can also browse the [local API documentation](http://localhost:8000/api/docs).
 
-Run `python -m pytest -q` in the activated backend environment and `node --test tests/market.test.mjs` followed by `npm run build` in `frontend` to check the API and frontend.
+Use the localhost links in the browser on the machine running the servers. If you started the servers inside Codex Cloud, use the live demo link above to open StockIQ from your own browser.
+
+To run the API tests, use `python -m pytest -q` in the activated backend environment, or `.\.venv\Scripts\python.exe -m pytest -q` on Windows. In `frontend`, run `node --test tests/market.test.mjs` and `npm run build` to check the trading and market logic and build the app.
 
 ## Hosting
 
